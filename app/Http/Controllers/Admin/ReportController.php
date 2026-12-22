@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Order;
-use App\Models\Outlet;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +26,7 @@ class ReportController extends Controller
     public function index(Request $request): View
     {
         [$from,$to] = $this->period($request);
-        $query = Order::where('status', 'completed')->whereBetween('completed_at', [$from, $to]);
+        $query = $request->user()->managedOrders()->where('status', 'completed')->whereBetween('completed_at', [$from, $to]);
         $metrics = [
             'portions' => (clone $query)->sum('quantity'),
             'orders' => (clone $query)->count(),
@@ -36,8 +34,8 @@ class ReportController extends Controller
             'revenue' => (clone $query)->sum('total_price'),
         ];
         $daily = (clone $query)->selectRaw('DATE(completed_at) as day, SUM(quantity) as portions, COUNT(*) as orders, SUM(total_price) as revenue')->groupByRaw('DATE(completed_at)')->orderBy('day')->get();
-        $byOutlet = Outlet::withSum(['completedOrders as served_portions' => fn ($q) => $q->whereBetween('completed_at', [$from, $to])], 'quantity')->orderBy('name')->get();
-        $missed = Order::where('status', 'missed')->whereBetween('missed_at', [$from, $to])->sum('quantity');
+        $byOutlet = $request->user()->managedOutlets()->withSum(['completedOrders as served_portions' => fn ($q) => $q->whereBetween('completed_at', [$from, $to])], 'quantity')->orderBy('name')->get();
+        $missed = $request->user()->managedOrders()->where('status', 'missed')->whereBetween('missed_at', [$from, $to])->sum('quantity');
 
         return view('admin.reports', compact('metrics', 'daily', 'byOutlet', 'missed', 'from', 'to'));
     }
@@ -46,11 +44,11 @@ class ReportController extends Controller
     {
         [$from,$to] = $this->period($request);
 
-        return response()->streamDownload(function () use ($from, $to): void {
+        return response()->streamDownload(function () use ($request, $from, $to): void {
             $output = fopen('php://output', 'w');
             fwrite($output, "\xEF\xBB\xBF");
             fputcsv($output, ['Tanggal selesai', 'Pesanan selesai', 'Porsi diambil', 'Penerimaan (Rp)'], ',', '"', '');
-            Order::where('status', 'completed')->whereBetween('completed_at', [$from, $to])->selectRaw('DATE(completed_at) as day, COUNT(*) as orders, SUM(quantity) as portions, SUM(total_price) as revenue')->groupByRaw('DATE(completed_at)')->orderBy('day')->get()->each(function ($row) use ($output): void {
+            $request->user()->managedOrders()->where('status', 'completed')->whereBetween('completed_at', [$from, $to])->selectRaw('DATE(completed_at) as day, COUNT(*) as orders, SUM(quantity) as portions, SUM(total_price) as revenue')->groupByRaw('DATE(completed_at)')->orderBy('day')->get()->each(function ($row) use ($output): void {
                 fputcsv($output, [$row->day, $row->orders, $row->portions, $row->revenue], ',', '"', '');
             });
             fclose($output);

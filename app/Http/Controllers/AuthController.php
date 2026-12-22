@@ -30,7 +30,7 @@ class AuthController extends Controller
         }
         $request->session()->regenerate();
 
-        return redirect()->intended($request->user()->is_admin ? route('admin.index') : route('menu.index'));
+        return redirect()->intended($request->user()->canManage() ? route('admin.index') : route('menu.index'));
     }
 
     public function store(Request $request): RedirectResponse

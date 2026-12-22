@@ -15,7 +15,7 @@ class DatabaseSeeder extends Seeder
     {
         foreach ([
             ['Aviel Aquino', '2802393711'],
-            ['Kent Nathan Herlambang', '2802397464'],
+            ['Kent Natan Herlambang', '2802397464'],
             ['Pharrel Jibril Tristan', '2802393964'],
             ['Bangkit Ahktar Fahd', '2802401625'],
         ] as $position => [$name,$nim]) {
@@ -34,6 +34,14 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Dapur Gading Serpong', 'area' => 'Gading Serpong', 'address' => 'Jl. Boulevard Gading Serpong No. 21, Tangerang', 'description' => 'Masuk dari pintu depan ruko, lalu tunjukkan kode ambil.'],
         ];
         $outlets = collect($locations)->map(fn ($d) => Outlet::firstOrCreate(['name' => $d['name']], $d));
+        if (app()->environment(['local', 'testing'])) {
+            $manager = User::firstOrNew(['email' => 'manager@sajibaik.test']);
+            if (! $manager->exists) {
+                $manager->fill(['name' => 'Manager Alam Sutera', 'password' => 'SajiBaik!2026']);
+                $manager->managedOutlet()->associate($outlets->first());
+                $manager->save();
+            }
+        }
         $menus = [
             ['Nasi Ayam Kecap', 'Nasi rumahan', 12000, 24, 0, 'nasi-ayam.jpg', 580, 28, 'Nasi putih, Ayam kecap, Tumis sayur, Tempe, Sambal terpisah', 'Kedelai, gluten', 'Ayam berbumbu kecap yang gurih, sayur harian, dan tempe. Rasa rumahan yang selalu bikin pulang.'],
             ['Paket Warteg Komplet', 'Nasi rumahan', 15000, 18, 1, 'nasi-lengkap.jpg', 640, 30, 'Nasi putih, Ayam goreng, Tahu, Tempe, Sayur, Sambal terpisah', 'Kedelai', 'Seporsi lengkap untuk hari yang panjang. Lauk ayam, protein nabati, dan sayur dalam satu kotak.'],

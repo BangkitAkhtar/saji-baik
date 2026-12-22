@@ -10,14 +10,15 @@ class SaveMealRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->is_admin;
+        return (bool) $this->user()?->canManage();
     }
 
     public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'outlet_id' => ['required', Rule::exists('outlets', 'id')->where('is_active', true)],
+            'outlet_id' => ['required', 'integer', Rule::exists('outlets', 'id')->where('is_active', true)
+                ->when(! $this->user()->is_admin, fn ($rule) => $rule->where('id', $this->user()->managed_outlet_id))],
             'description' => ['required', 'string', 'max:1000'],
             'category' => ['required', Rule::in(Meal::CATEGORIES)],
             'price' => ['required', 'integer', 'min:1000', 'max:100000'],
@@ -32,5 +33,10 @@ class SaveMealRequest extends FormRequest
             'image' => ['required', Rule::in(Meal::IMAGES)],
             'is_active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['outlet_id.exists' => 'Pilih outlet aktif yang kamu kelola.'];
     }
 }

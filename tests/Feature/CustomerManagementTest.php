@@ -12,6 +12,43 @@ class CustomerManagementTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_admin_can_change_own_password_and_end_other_sessions(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'password' => 'Password!123']);
+        $other = User::factory()->create();
+        foreach ([$admin, $other] as $user) {
+            \Illuminate\Support\Facades\DB::table('sessions')->insert([
+                'id' => 'device-'.$user->id, 'user_id' => $user->id, 'payload' => '', 'last_activity' => time(),
+            ]);
+        }
+        $this->actingAs($admin)->get(route('admin.password.edit'))->assertOk()->assertSee('Kata sandi saat ini');
+        $this->put(route('admin.password.update'), [
+            'current_password' => 'Password!123',
+            'password' => 'KataBaru!456',
+            'password_confirmation' => 'KataBaru!456',
+            'user_id' => $other->id,
+        ])->assertRedirect(route('admin.password.edit'))->assertSessionHas('success');
+
+        $this->assertAuthenticatedAs($admin);
+        $this->assertTrue(Hash::check('KataBaru!456', $admin->fresh()->password));
+        $this->assertSame($other->password, $other->fresh()->password);
+        $this->assertDatabaseMissing('sessions', ['id' => 'device-'.$admin->id]);
+        $this->assertDatabaseHas('sessions', ['id' => 'device-'.$other->id]);
+    }
+
+    public function test_admin_password_requires_current_password_and_confirmation(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'password' => 'Password!123']);
+        $this->get(route('admin.password.edit'))->assertRedirect(route('admin.login'));
+        $this->actingAs(User::factory()->create())->put(route('admin.password.update'))->assertForbidden();
+        $this->actingAs($admin);
+        $payload = ['current_password' => 'Password!123', 'password' => 'KataBaru!456', 'password_confirmation' => 'KataBaru!456'];
+        $this->put(route('admin.password.update'), ['current_password' => 'salah'] + $payload)->assertSessionHasErrors('current_password');
+        $this->put(route('admin.password.update'), ['password_confirmation' => 'beda'] + $payload)->assertSessionHasErrors('password');
+        $this->put(route('admin.customers.update', $admin), $this->payload(['role' => 'admin', 'email' => $admin->email, 'phone' => null]))->assertSessionHasErrors('password');
+        $this->assertSame($admin->password, $admin->fresh()->password);
+    }
+
     private function payload(array $changes = []): array
     {
         return array_replace(['name' => 'Pelanggan Baru', 'email' => 'baru@example.test', 'phone' => '081234567890', 'role' => 'customer', 'account_status' => 'active', 'password' => 'Password!123', 'password_confirmation' => 'Password!123'], $changes);
@@ -115,7 +152,7 @@ class CustomerManagementTest extends TestCase
     public function test_duplicate_email_invalid_role_and_unconfirmed_password_are_rejected(): void
     {
         $existing = User::factory()->create();
-        $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('admin.customers.store'), $this->payload(['email' => $existing->email, 'role' => 'owner', 'password_confirmation' => 'different']))->assertSessionHasErrors(['email' => 'Email sudah digunakan, termasuk oleh akun yang diarsipkan.', 'role' => 'Pilih peran Admin atau Pelanggan.', 'password' => 'Konfirmasi kata sandi belum sama.']);
+        $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('admin.customers.store'), $this->payload(['email' => $existing->email, 'role' => 'owner', 'password_confirmation' => 'different']))->assertSessionHasErrors(['email' => 'Email sudah digunakan, termasuk oleh akun yang diarsipkan.', 'role' => 'Pilih peran Admin, Manager Outlet, atau Pelanggan.', 'password' => 'Konfirmasi kata sandi belum sama.']);
         $this->assertDatabaseCount('users', 2);
     }
 

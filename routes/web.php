@@ -11,6 +11,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CreatorController;
 use App\Http\Controllers\OrderController;
 use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\EnsureOperator;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [CatalogController::class, 'home'])->name('home');
@@ -35,16 +36,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/pesanan', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/pesanan/{order:code}', [OrderController::class, 'show'])->name('orders.show');
     Route::post('/pesanan/{order:code}/batal', [OrderController::class, 'cancel'])->name('orders.cancel');
-    Route::prefix('mitra')->middleware(EnsureAdmin::class)->name('admin.')->group(function () {
-        Route::post('/pelanggan/{customer}/pulihkan', [CustomerController::class, 'restore'])->withTrashed()->name('customers.restore');
-        Route::resource('/pelanggan', CustomerController::class)->parameters(['pelanggan' => 'customer'])->names('customers')->except(['show']);
-        Route::get('/tim', [CreatorController::class, 'index'])->name('creators');
-        Route::post('/tim/{creator}', [CreatorController::class, 'update'])->name('creators.update');
+    Route::prefix('mitra')->middleware(EnsureOperator::class)->name('admin.')->group(function () {
+        Route::middleware(EnsureAdmin::class)->group(function () {
+            Route::post('/pelanggan/{customer}/pulihkan', [CustomerController::class, 'restore'])->withTrashed()->name('customers.restore');
+            Route::resource('/pelanggan', CustomerController::class)->parameters(['pelanggan' => 'customer'])->names('customers')->except(['show']);
+            Route::get('/tim', [CreatorController::class, 'index'])->name('creators');
+            Route::post('/tim/{creator}', [CreatorController::class, 'update'])->name('creators.update');
+            Route::resource('/outlet', OutletController::class)->parameters(['outlet' => 'outlet'])->names('outlets')->except(['show', 'destroy']);
+        });
+
+        Route::view('/kata-sandi', 'admin.password')->name('password.edit');
+        Route::put('/kata-sandi', [LoginController::class, 'updatePassword'])->middleware('throttle:5,1')->name('password.update');
         Route::get('/', [AdminController::class, 'index'])->name('index');
         Route::get('/pesanan', [AdminController::class, 'orders'])->name('orders');
         Route::get('/laporan', [ReportController::class, 'index'])->name('reports');
         Route::get('/laporan/unduh', [ReportController::class, 'export'])->name('reports.export');
-        Route::resource('/outlet', OutletController::class)->parameters(['outlet' => 'outlet'])->names('outlets')->except(['show', 'destroy']);
         Route::get('/salin-menu', [MealCopyController::class, 'create'])->name('copy.create');
         Route::post('/salin-menu', [MealCopyController::class, 'store'])->name('copy.store');
         Route::get('/menu', [AdminController::class, 'meals'])->name('meals');

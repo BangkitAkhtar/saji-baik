@@ -22,7 +22,8 @@ class SaveCustomerRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($customer instanceof User ? $customer->id : null)],
             'phone' => ['nullable', 'regex:/^(\+62|0)[0-9]{8,13}$/'],
-            'role' => ['required', Rule::in(['customer', 'admin'])],
+            'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'managed_outlet_id' => ['exclude_unless:role,manager', 'required', 'integer', Rule::exists('outlets', 'id')->where('is_active', true)],
             'account_status' => ['required', Rule::in(['active', 'inactive'])],
             'password' => [$customer ? 'nullable' : 'required', 'string', 'max:255', 'confirmed', Password::min(8)],
         ];
@@ -35,7 +36,10 @@ class SaveCustomerRequest extends FormRequest
             'password.required' => 'Kata sandi diperlukan untuk akun baru.',
             'password.confirmed' => 'Konfirmasi kata sandi belum sama.',
             'phone.regex' => 'Gunakan nomor Indonesia, contoh 081234567890.',
-            'role.in' => 'Pilih peran Admin atau Pelanggan.',
+            'role.in' => 'Pilih peran Admin, Manager Outlet, atau Pelanggan.',
+            'managed_outlet_id.required' => 'Pilih outlet yang akan dikelola.',
+            'managed_outlet_id.integer' => 'Pilih outlet yang tersedia.',
+            'managed_outlet_id.exists' => 'Pilih outlet yang masih aktif.',
         ];
     }
 }

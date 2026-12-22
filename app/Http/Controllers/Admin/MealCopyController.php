@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Meal;
-use App\Models\Outlet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,21 +18,22 @@ class MealCopyController extends Controller
     {
         $data = $request->validate(['source_date' => ['nullable', 'date'], 'outlet' => ['nullable', 'integer', 'exists:outlets,id']]);
         $sourceDate = $data['source_date'] ?? today()->format('Y-m-d');
-        $meals = Meal::with('outlet')->whereDate('available_date', $sourceDate)->when($request->filled('outlet'), fn ($q) => $q->where('outlet_id', $data['outlet']))->orderBy('id')->get();
+        $meals = $request->user()->managedMeals()->with('outlet')->whereDate('available_date', $sourceDate)->when($request->filled('outlet'), fn ($q) => $q->where('outlet_id', $data['outlet']))->orderBy('id')->get();
 
-        return view('admin.copy', ['meals' => $meals, 'sourceDate' => $sourceDate, 'outlets' => Outlet::orderBy('name')->get()]);
+        return view('admin.copy', ['meals' => $meals, 'sourceDate' => $sourceDate, 'outlets' => $request->user()->managedOutlets()->orderBy('name')->get()]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'meal_ids' => ['required', 'array', 'min:1', 'max:100'],
-            'meal_ids.*' => ['required', 'integer', 'distinct', Rule::exists('meals', 'id')],
+            'meal_ids.*' => ['required', 'integer', 'distinct', Rule::exists('meals', 'id')->when(! $request->user()->is_admin, fn ($rule) => $rule->where('outlet_id', $request->user()->managed_outlet_id))],
             'target_date' => ['required', 'date', 'after_or_equal:today'],
             'stock' => ['required', 'integer', 'min:1', 'max:500'],
-        ], ['meal_ids.required' => 'Pilih minimal satu menu untuk disalin.']);
-        $count = DB::transaction(function () use ($data) {
-            $sources = Meal::with('outlet')->whereKey($data['meal_ids'])->lockForUpdate()->get();
+        ], ['meal_ids.*.exists' => 'Pilih menu dari outlet yang kamu kelola.', 'meal_ids.required' => 'Pilih minimal satu menu untuk disalin.']);
+        $count = DB::transaction(function () use ($request, $data) {
+            $sources = $request->user()->managedMeals()->with('outlet')->whereKey($data['meal_ids'])->lockForUpdate()->get();
+            abort_unless($sources->count() === count($data['meal_ids']), 404);
             if ($sources->contains(fn (Meal $meal) => $meal->available_date->format('Y-m-d') === $data['target_date'])) {
                 throw ValidationException::withMessages(['target_date' => 'Tanggal tujuan harus berbeda dari tanggal menu sumber.']);
             }

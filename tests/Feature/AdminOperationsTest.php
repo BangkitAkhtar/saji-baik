@@ -22,7 +22,7 @@ class AdminOperationsTest extends TestCase
     public function test_customer_cannot_authenticate_as_admin(): void
     {
         $user = User::factory()->create(['password' => 'Password!123']);
-        $this->post(route('admin.login.store'), ['email' => $user->email, 'password' => 'Password!123'])->assertSessionHasErrors(['email' => 'Email atau kata sandi admin belum sesuai.']);
+        $this->post(route('admin.login.store'), ['email' => $user->email, 'password' => 'Password!123'])->assertSessionHasErrors(['email' => 'Email atau kata sandi pengelola belum sesuai.']);
         $this->assertGuest();
     }
 

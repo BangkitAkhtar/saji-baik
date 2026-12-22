@@ -27,7 +27,7 @@
         <div class="nav-actions">
             @auth
                 <a class="orders-link" href="{{ route('orders.index') }}"><x-icon name="bag"/><span>Pesanan saya</span></a>
-                @if(auth()->user()->is_admin)<a class="button small" href="{{ route('admin.index') }}">Kelola</a>@else<a class="avatar" href="{{ route('orders.index') }}" aria-label="Akun {{ auth()->user()->name }}">{{ mb_substr(auth()->user()->name,0,1) }}</a>@endif
+                @if(auth()->user()->canManage())<a class="button small" href="{{ route('admin.index') }}">Kelola</a>@else<a class="avatar" href="{{ route('orders.index') }}" aria-label="Akun {{ auth()->user()->name }}">{{ mb_substr(auth()->user()->name,0,1) }}</a>@endif
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="text-button logout-button">Keluar</button></form>
             @else
                 <a class="login-link" href="{{ route('login') }}">Masuk</a><a class="button small" href="{{ route('register') }}">Jadi teman Saji <x-icon name="arrow"/></a>
